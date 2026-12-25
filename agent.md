@@ -1,0 +1,473 @@
+﻿# PLAN.md: Company Website + Admin Dashboard
+
+> Instructions for the AI coding agent. Read this whole file before writing code. Follow it exactly. If something here conflicts with what you find in the repo, stop and ask the owner instead of guessing.
+
+---
+
+## 1. Project summary
+
+A software company website with a public site and a secure admin dashboard (leads, portfolio, blog, team, analytics). It is a **monorepo** that runs entirely on **free tiers**. The owner has **no paid subscriptions**, so never introduce a paid service or a feature that needs one.
+
+- **Package manager / runner:** Bun (not pnpm, npm or yarn)
+- **Build order:** backend first, then frontend
+- **Brand colors:** midnight black `#0A0E1A`, electric blue `#2F6BFF`, sunset orange `#FF7A2F` (orange is for buttons and badges)
+
+## 2. Tech stack (fixed, do not swap)
+
+| Layer              | Choice                                                                                                      |
+| ------------------ | ----------------------------------------------------------------------------------------------------------- |
+| Frontend           | React, React Router, shadcn/ui, Tailwind CSS                                                                |
+| Frontend toolchain | **Vite+** (`vp` CLI: dev server, build, test, lint, format; built on Vite, Vitest, Oxlint, Oxfmt, Rolldown) |
+| Hosting            | Cloudflare Workers (one Worker serves static assets and the API)                                            |
+| Backend            | Hono, tRPC v11, Zod, Drizzle ORM                                                                            |
+| Database           | Cloudflare D1 (free plan)                                                                                   |
+| Auth               | Better Auth, email and password, **mandatory TOTP 2FA** for all admin roles                                 |
+| Media              | Cloudinary free plan (behind a storage adapter interface)                                                   |
+| Email              | Resend or Brevo free tier (behind an email adapter interface)                                               |
+| Bot protection     | Cloudflare Turnstile (free)                                                                                 |
+| Traffic analytics  | Cloudflare Web Analytics (free) plus first-party counters in D1                                             |
+| Monorepo           | Bun workspaces + Turborepo                                                                                  |
+| CI                 | GitHub Actions (typecheck, `vp check`, `vp test`, `bun audit`, gitleaks), Dependabot                        |
+
+## 3. Hard constraints (free-tier reality)
+
+Treat these as design rules. Check current numbers in the Cloudflare docs before relying on them, because limits change.
+
+1. **Workers Free CPU limit is about 10 ms per request.** Keep handlers light. No heavy hashing, no large JSON transforms, no server-side Markdown rendering on the Worker for every request.
+2. **Workers Free allows about 100,000 requests/day.** Static asset requests are free and unlimited, so serve the React app as static assets.
+3. **D1 free daily row-read and row-write limits are enforced** (queries fail until midnight UTC when exceeded). Therefore:
+   - Every filter, sort and join column must be indexed. No full table scans.
+   - Analytics must write **counters** (one upsert into `daily_stats`), never one raw row per page view.
+   - Paginate everything. Never `select *` without a `limit`.
+4. **D1 database cap is 500 MB** on free. Do not store images or large blobs in D1.
+5. **KV free allows only about 1,000 writes/day.** Do not use KV for rate limiting or frequent writes.
+6. **Cloudflare Queues are not assumed.** Use `ctx.waitUntil()` for fire-and-forget work and **Cron Triggers** for scheduled work.
+7. **Subrequests are limited (about 50 per request on free).** Do not loop over many fetches or queries in one request.
+8. **No paid add-ons.** No Workers Paid, no Cloudflare Images, no paid email or analytics.
+9. **Domain:** develop on `*.workers.dev`. A custom domain is the only planned cost.
+
+## 4. Repository layout
+
+```
+company-website/
+â”œâ”€â”€ apps/
+â”‚   â”œâ”€â”€ api/                 Hono + tRPC + Better Auth (Cloudflare Worker)
+â”‚   â”‚   â”œâ”€â”€ src/
+â”‚   â”‚   â”‚   â”œâ”€â”€ index.ts         app, middleware stack, routes
+â”‚   â”‚   â”‚   â”œâ”€â”€ auth.ts          Better Auth factory (per request)
+â”‚   â”‚   â”‚   â”œâ”€â”€ trpc.ts          context, procedures (public/protected/permission)
+â”‚   â”‚   â”‚   â”œâ”€â”€ env.ts           Env type (bindings and secrets)
+â”‚   â”‚   â”‚   â”œâ”€â”€ routers/         one file per module
+â”‚   â”‚   â”‚   â”œâ”€â”€ middleware/      security, rate limit
+â”‚   â”‚   â”‚   â””â”€â”€ lib/             password, crypto, turnstile, audit, storage, email
+â”‚   â”‚   â”œâ”€â”€ migrations/          generated by drizzle-kit
+â”‚   â”‚   â”œâ”€â”€ scripts/seed-admin.ts
+â”‚   â”‚   â””â”€â”€ wrangler.toml
+â”‚   â””â”€â”€ web/                 React app (built to apps/web/dist, served by the Worker)
+â”œâ”€â”€ packages/
+â”‚   â”œâ”€â”€ db/                  Drizzle schema (single source of truth for tables)
+â”‚   â””â”€â”€ shared/              Zod schemas, roles, permissions, constants
+â”œâ”€â”€ .github/workflows/ci.yml
+â”œâ”€â”€ PLAN.md                  (this file)
+â””â”€â”€ README.md
+```
+
+**Rules**
+
+- Zod schemas used by both API and web live in `packages/shared`. Never duplicate them.
+- Roles and permissions live only in `packages/shared`. Never hardcode role names in routers.
+- Table definitions live only in `packages/db/src/schema.ts`. After any schema change run `bun run db:generate` and commit the migration. Never edit applied migrations.
+
+## 5. Current status
+
+**Done and verified (typecheck passes, migration and seed work on local D1):**
+
+- Monorepo with Bun workspaces and Turborepo
+- Full Drizzle schema (20 tables) and generated migrations
+- Better Auth config: invite-only (`disableSignUp`), 12+ char passwords, PBKDF2 hasher (Web Crypto, 100,000 iterations), `twoFactor` and `admin` plugins
+- Security middleware: secure headers and CSP, CSRF origin check, CORS allow-list, body size limit, best-effort in-memory rate limiter
+- tRPC with `publicProcedure`, `protectedProcedure` (requires active user and enrolled 2FA) and `permissionProcedure(perm)`
+- Leads: public `submit` (Turnstile, honeypot, hashed IP), admin `list`, `get`, `updateStatus`, `addNote`, with audit logging
+- Seed script for the first super admin, CI workflow, Dependabot
+
+**Not verified yet (do this first, see Phase 1):**
+
+- Password hash CPU time on the real 10 ms free limit
+- End-to-end login and 2FA flow over HTTP
+
+**Not started:** email, media, portfolio, blog, team, analytics, all frontend.
+
+## 6. Security requirements (apply to every feature)
+
+**Auth and sessions**
+
+- No public registration. Accounts are created only by a super admin invite or the seed script.
+- 2FA (TOTP) is mandatory. Every admin tRPC procedure must go through `protectedProcedure` or `permissionProcedure`.
+- Cookies: HttpOnly, SameSite=Lax, Secure in production. Sessions expire in 7 days with daily refresh.
+- Generic login errors only (never reveal whether an email exists).
+- Disabled users (`banned`) are rejected on every request.
+
+**Authorization**
+
+- Enforce RBAC on the server for every procedure. The UI hiding a button is not security.
+- Permission map (source of truth is `packages/shared`):
+
+| Area            | super_admin | admin | editor | staff |
+| --------------- | ----------- | ----- | ------ | ----- |
+| Team, settings  | yes         | no    | no     | no    |
+| Audit logs      | yes         | no    | no     | no    |
+| Leads           | yes         | yes   | no     | no    |
+| Analytics       | yes         | yes   | no     | no    |
+| Portfolio, blog | yes         | yes   | yes    | no    |
+| Own tasks       | yes         | yes   | yes    | yes   |
+
+**Input and output**
+
+- Every tRPC input uses `z.strictObject` with explicit max lengths. Reject unknown fields.
+- Use Drizzle's query builder only. No string-concatenated SQL.
+- Sanitize all Markdown/HTML before rendering (`rehype-sanitize`). Never use `dangerouslySetInnerHTML` with unsanitized content.
+- Validate uploads by MIME and file signature, size cap, allowed image types only, no SVG unless sanitized.
+
+**Network and headers**
+
+- Strict CSP, HSTS, `frame-ancestors 'none'`, `X-Content-Type-Options`, Referrer-Policy, Permissions-Policy.
+- Same-origin deployment (Worker serves both app and API) so cookies are never cross-site.
+- Public endpoints (lead form) require Turnstile plus honeypot plus rate limiting.
+- Owner must add Cloudflare WAF rate-limit rules for `/api/auth/*` and `/trpc/public.*` (the in-code limiter is only per Worker instance).
+
+**Data**
+
+- Never store raw IPs. Store `sha256(IP_HASH_SALT:ip)` only.
+- Secrets only via `wrangler secret put` or `.dev.vars` (git-ignored). Never commit secrets.
+- Every admin mutation writes to `audit_logs` (actor, action, entity, diff, ip hash, user agent).
+- Retention: purge old `audit_logs` and stale sessions via Cron.
+- Backups: D1 Time Travel (7 days on free) plus a weekly `wrangler d1 export`.
+
+**Supply chain**
+
+- Commit `bun.lock`. CI runs `bun audit` and gitleaks. Keep Dependabot on.
+
+## 7. Environment and secrets
+
+| Name                                                                   | Type              | Purpose                                  |
+| ---------------------------------------------------------------------- | ----------------- | ---------------------------------------- |
+| `DB`                                                                   | D1 binding        | database                                 |
+| `ASSETS`                                                               | assets binding    | static React build                       |
+| `BETTER_AUTH_SECRET`                                                   | secret            | session signing                          |
+| `TURNSTILE_SECRET`                                                     | secret            | verify Turnstile tokens                  |
+| `IP_HASH_SALT`                                                         | secret            | hash IPs                                 |
+| `EMAIL_API_KEY`                                                        | secret (Phase 3)  | Resend/Brevo                             |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | secrets (Phase 4) | signed uploads                           |
+| `ENVIRONMENT`                                                          | var               | `development`, `staging` or `production` |
+| `API_URL`, `WEB_ORIGIN`                                                | vars              | same origin in production                |
+
+Frontend public vars (safe to expose): Turnstile site key, Cloudinary cloud name.
+
+## 8. Database (already in `packages/db/src/schema.ts`)
+
+Auth: `user`, `session`, `account`, `verification`, `two_factor`
+Content: `media`, `portfolio_items`, `portfolio_images`, `blog_posts`, `tags`, `post_tags`
+CRM: `leads`, `lead_notes`, `lead_emails`
+Team: `tasks`, `task_assignees`
+Ops: `daily_stats`, `audit_logs`, `settings`
+
+Key rules: dates are Unix-second timestamps (Drizzle `mode: "timestamp"`); `leads.budgetMin/Max` are stored for filtering; `daily_stats` primary key is `(date, path, event)`; slugs are unique.
+
+## 9. Backend phases
+
+Do phases in order. Each phase ends with: typecheck passes, migrations applied locally, tests for new logic, README updated. Tick the boxes as you go.
+
+### Phase 1: Verify foundation (do first)
+
+- [ ] Create D1 database, set `database_id` in `wrangler.toml`, apply migrations remotely
+- [ ] Deploy to `workers.dev` with `ENVIRONMENT=staging`; set all secrets
+- [ ] Call `/__dev/hash-test` and read CPU time via `wrangler tail`. **If password hashing exceeds 10 ms:** reduce PBKDF2 cost, or switch to passkey login (TOTP-first does NOT avoid password hashing because the password is still verified); report the numbers to the owner before continuing. **If iterations are lowered:** re-create all existing password hashes (seed/invite/reset flows) and enforce a 16-character minimum password length at that point. Do not implement passkeys until CPU measurements are available. When passkeys are implemented, note they are bound to the site's domain/origin and the recovery path must NOT depend on password hashing.
+- [ ] Seed the super admin, log in, enroll TOTP, confirm `me` and `admin.leads.list` work and that a user without 2FA gets `2FA_REQUIRED`
+- [ ] Add invite flow: super admin creates a user with a role and a one-time set-password link (token in `verification`, expires in 24h)
+- [ ] Add integration tests (auth required, RBAC denied, strict input rejects unknown fields). Frontend tests use `vp test` (bundled Vitest; do **not** install a separate `vitest` in `apps/web`). For the API, first check whether `@cloudflare/vitest-pool-workers` works with Vite+'s pinned Vitest; if not, test routers and Zod schemas as plain unit tests and test the HTTP flow with `wrangler dev`
+
+### Phase 2: Security hardening
+
+- [x] Audit every procedure uses the right procedure type and input schema (current routers: public=publicProcedure+strict Zod, me=protectedProcedure, admin=permissionProcedure; no ad-hoc role checks)
+- [x] Account lockout / backoff after repeated failed logins (`login_attempts` D1 table; failures only write; 30s escalating backoff, 15-minute window)
+- [x] "Sign out all devices" and session list for the current user (`me.sessions`, `me.revokeSession`, `me.revokeOtherSessions`)
+- [x] Cron job: delete expired sessions and verification tokens, purge audit logs older than 12 months (`runMaintenance` in `apps/api/src/index.ts`, cron `0 3 * * *`)
+- [x] Document the Cloudflare WAF rules the owner must create (`docs/WAF_RULES.md`)
+
+### Phase 3: Leads module (finish)
+
+- [x] Email adapter interface (`lib/email.ts`) with a Brevo implementation; checked free caps (300 emails/day; https://help.brevo.com/hc/en-us/articles/208580669-FAQs-What-are-the-limits-of-the-Free-plan). Dev/staging uses a console driver; production remains unconfigured until secrets are set.
+- [x] On new lead: notify admin emails (from `settings`) using `ctx.waitUntil`
+- [x] `admin.leads.reply`: send email to the lead from the dashboard, log in `lead_emails`, plain-text plus simple HTML template, header-injection safe, escape all user text
+- [x] `admin.leads.assign`, follow-up reminders (`admin.leads.followUps`), CSV export (`admin.leads.exportCsv`, capped at 1,000 rows)
+- [x] Duplicate hint: flag leads with the same email within 30 days
+- [x] Mock storage driver available locally in dev/staging without Cloudinary secrets (Phase 4 implementation still pending)
+- **Acceptance:** admin can filter by status and budget, change status, add note with follow-up date, and reply by email; every action is audited.
+
+### Phase 4: Media and Portfolio
+
+- [ ] Storage adapter interface (`lib/storage.ts`); Cloudinary implementation using **signed upload parameters** generated by the API (never expose the API secret)
+- [ ] `media` register endpoint that validates the returned asset and records it
+- [ ] Portfolio CRUD: create, update, delete, reorder, toggle featured, publish/unpublish; unique slug generation
+- [ ] Public: `public.portfolio.list` (published only, cached) and `public.portfolio.bySlug`
+- [x] Cache: set `Cache-Control: max-age=0, s-maxage=60, stale-while-revalidate=300` on public read responses (`public.portfolio.*`, `public.blog.*`) and on `/sitemap.xml`/`/rss.xml` (this replaces ISR; changes go live within about a minute). **Note:** this is a cache _hint_ only ? Cloudflare edge caching is not guaranteed without Worker Cache API + a custom domain/route; verify on the deployed custom domain (not `workers.dev`).
+- **Acceptance:** admin adds a project with screenshots, toggles featured, and it appears on the public list within about 60 seconds; deleting removes the Cloudinary asset or marks it orphaned.
+
+### Phase 5: Blog
+
+- [ ] Post CRUD with tags, SEO fields (title, description, canonical, OG image), reading time
+- [ ] Status flow: `draft`, `scheduled`, `published`. Cron (every 10 min) publishes due scheduled posts; local trigger: `cd apps/api && npx wrangler dev --test-scheduled` then `curl "http://127.0.0.1:8787/__scheduled?cron=*/10+*+*+*+*"`
+- [ ] Markdown stored raw. Sanitized rendering happens in the browser, never on the Worker
+- [ ] `/sitemap.xml` and `/rss.xml` Worker routes built from published posts and portfolio items, cached
+- [ ] Public: `public.blog.list` (paginated, filter by tag) and `public.blog.bySlug`
+- **Acceptance:** draft, preview, schedule and publish all work; sitemap lists only published content.
+
+### Phase 6: Team and tasks
+
+- [ ] Super-admin-only: invite, change role, disable/enable user, revoke sessions
+- [ ] Prevent removing or demoting the last super admin
+- [ ] Tasks CRUD, assignees, link a task to a lead; staff see only their assigned tasks
+- **Acceptance:** role changes take effect on the next request and are audited.
+
+### Phase 7: Analytics
+
+- [ ] `public.analytics.track` (page view, CTA click): validate path against an allow-list pattern, ignore bots (UA check), then upsert one `daily_stats` row. No raw event rows
+- [ ] Lead submission increments a `lead_submit` counter
+- [ ] Admin endpoints: traffic by day, top service/portfolio/blog pages, lead conversion rate (`lead_submit / view` on the contact page or overall), submissions trend, pipeline funnel by status
+- [ ] Enable Cloudflare Web Analytics for general traffic (owner action)
+- **Acceptance:** dashboard numbers match `daily_stats`, and write volume stays at one D1 write per tracked event.
+
+### Phase 8: Backend hardening and release
+
+- [ ] Full test pass, load test of public endpoints, review of D1 query plans (all indexed)
+- [ ] Error handling returns generic messages, no stack traces
+- [ ] Final security checklist review (section 6), staging deploy, owner sign-off
+
+## 10. Frontend plan (starts only after Phase 8)
+
+**Setup**
+
+- Create `apps/web` with **Vite+** (`vp create`, or `vp migrate` if starting from a plain Vite app) using React + TypeScript; React Router; Tailwind; shadcn/ui; TanStack Query with the tRPC client (`@trpc/client`, `@trpc/tanstack-react-query`) typed from `AppRouter`
+- Vite+ scope: `apps/web` uses `vp dev`, `vp build`, `vp test`, `vp check` (lint, format, type-check). Config lives in `vite.config.ts`. The API keeps using `wrangler` (it bundles the Worker itself); Vite+ must not replace it. **Bun stays the package manager**; Vite+ runs on top of it
+- Build output goes to `apps/web/dist` (served by the Worker as static assets, SPA fallback)
+- **SEO decision:** prerender public routes at build time (home, services, about, contact) and render blog/portfolio detail pages client-side with proper `<title>`/meta set per page. If SEO for blog posts proves weak, discuss moving to build-time prerender of published posts. `/admin/*` must be `noindex`
+- Theme: dark-first. CSS variables mapped to shadcn tokens:
+
+| Token                         | Value                                       |
+| ----------------------------- | ------------------------------------------- |
+| background                    | `#0A0E1A`                                   |
+| surface / card                | slightly lighter midnight (about `#111729`) |
+| primary / links               | `#2F6BFF`                                   |
+| accent (buttons, badges, CTA) | `#FF7A2F`                                   |
+| text                          | near-white; muted text at about 65% opacity |
+
+**Public pages**
+
+1. **Home:** hero (title, subtitle, CTA buttons, illustrated image, stats), services, featured projects, testimonials, latest posts, CTA band
+2. **Services:** per-service sections
+3. **Portfolio:** grid, detail page (problem, solution, result, tech stack, gallery, live link)
+4. **Blog:** list with tags, post page with sanitized Markdown, share and related posts
+5. **About / Team**
+6. **Contact:** lead form (name, email, phone, company, service, budget, message), Turnstile widget, honeypot, success state. Wire to `public.leads.submit`
+
+- Floating WhatsApp/contact button, visible contact CTA on every page
+- Accessibility (labels, focus states, contrast) and performance (lazy images via Cloudinary transforms, small bundles)
+
+**Admin pages (`/admin`, behind login)**
+
+- Login, 2FA enrollment (QR plus backup codes), 2FA verify
+- Dashboard overview (new leads, pipeline, traffic)
+- Leads: filterable table, detail drawer (status, notes, follow-up, send email), CSV export
+- Portfolio: list, form with image upload, featured toggle
+- Blog: list, Markdown editor with live preview, tags, SEO panel, schedule picker
+- Team: users, roles, invites, tasks board
+- Analytics: charts for traffic, conversion, popular pages, submission trend
+- Audit log and Settings (super admin only)
+- Route guards mirror server permissions for UX only; the server remains the authority
+
+## 11. Coding conventions
+
+- TypeScript strict. No `any` unless commented with a reason.
+- One router file per module in `apps/api/src/routers`; register in `routers/index.ts`.
+- Use `permissionProcedure("...")` for admin endpoints; never write ad hoc role checks.
+- Every mutation calls `writeAudit`.
+- Keep Worker CPU low: avoid loops over queries, parse and render heavy content on the client.
+- Small commits, one phase task per commit, Conventional Commit messages.
+- Add or update tests with every feature. Run `bun run typecheck` before finishing any task, and in `apps/web` also run `vp check` and `vp test`.
+- In `apps/web`, run tools through Vite+ (`vp dev`, `vp build`, `vp test`, `vp check`). Do not call `vitest`, `oxlint` or `vite` directly. `vp run <script>` runs `package.json` scripts, because built-in `vp` commands always run the built-in tool instead of a script with the same name.
+
+## 12. Commands
+
+```bash
+bun install
+bun run dev                          # wrangler dev (API + assets)
+bun run typecheck
+bun run db:generate                  # after editing packages/db/src/schema.ts
+bun run db:migrate:local
+bun run db:migrate:remote
+bun run --filter @company/api seed:sql   # needs SEED_ADMIN_EMAIL, SEED_ADMIN_PASSWORD
+bun run --filter @company/api deploy
+
+# apps/web (after Vite+ is installed: curl -fsSL https://vite.plus | bash)
+cd apps/web
+vp dev        # frontend dev server
+vp check      # format, lint, type-check
+vp test       # tests
+vp build      # outputs to apps/web/dist
+```
+
+## 13. Owner actions (the agent cannot do these)
+
+1. `wrangler login`, create the D1 database, put the ID in `wrangler.toml`
+2. Create Turnstile site (get site key and secret), Cloudinary account, Resend or Brevo account
+3. Set production secrets with `wrangler secret put`
+4. Create Cloudflare WAF rate-limit rules for `/api/auth/*` and `/trpc/public.*`
+5. Enable Cloudflare Web Analytics
+6. Buy the domain (`.com` preferred), set up DNS, SPF, DKIM and DMARC for email
+7. Review and approve each phase before the agent starts the next
+
+## 14. Definition of done (per task)
+
+- Typecheck passes and tests pass
+- Input validated with strict Zod, permission enforced server-side, mutation audited
+- No new paid dependency, no secret in code, no unindexed query
+- README or this file updated if behavior or setup changed
+
+## 15. Open risks and decisions
+
+| Item                                                                                                                  | Status                                                                                                                                      |
+| --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Password hashing fits in 10 ms CPU                                                                                    | **Unverified**, test in Phase 1                                                                                                             |
+| Vite+ is in **beta** (pre-1.0), so expect breaking changes and pin its version                                        | Check release notes before upgrading                                                                                                        |
+| Vite+ with **Bun** as package manager (and Bun workspaces)                                                            | **Unverified**; test `vp install`/`vp build` at frontend start. Fallback: keep Bun for installs and call `vp` only for dev/build/test/check |
+| Vite+ aliases `vite` and pins `vitest` via overrides, which can conflict with other Vite/Vitest users in the monorepo | Add the overrides only at the root and keep one Vitest version                                                                              |
+| Public page SEO approach (prerender vs client render)                                                                 | Decide at frontend start                                                                                                                    |
+| Email provider (Resend vs Brevo) and free caps                                                                        | Owner to choose, agent to verify caps                                                                                                       |
+| Cloudinary free quota is enough for the portfolio                                                                     | Check usage after Phase 4                                                                                                                   |
+| D1 daily write cap vs analytics volume                                                                                | Monitor after Phase 7; sample events if needed                                                                                              |
+
+When blocked by any of the above, report findings with numbers and propose options rather than silently changing the stack.
+
+
+
+----------------------------New Update and Create-----------------------------------
+# Balerion Technology Admin Console — Settings Hardening, Site Settings & CMS Collections Spec
+
+## Context & Constraints
+- **Stack:** Monorepo with Vite/React (`apps/web`), Cloudflare Workers (`apps/api`), Cloudflare D1 + Drizzle ORM, Better Auth with TOTP 2FA.
+- **Auth Model:** Role-based access control (RBAC) only (`super_admin`, `staff`, etc.) — do **not** re-introduce per-user page access controls.
+- **UI/UX:** Minimalistic zero-gradient flat design (60/30/10 palette). Use modals for destructive actions; never use `window.alert`.
+- **Database Note:** Although the reference schema below uses Mongo-style field names, implement persistence in **Cloudflare D1 (SQLite) + Drizzle ORM** using `id` (`TEXT` UUID/ULID primary key) and JSON-encoded string columns for arrays/nested objects (`deliverables`, `requirements`, `socialLinks`, `seoDefaults`, `navItems`).
+
+---
+
+## 1. Settings Page: Remove Edit/Mutation Controls on System Cards
+On `SettingsPage.tsx`, make the existing 4 system/infrastructure cards **strictly read-only** (no `Edit`, `Edit policy`, `Manage WAF`, or `Delete` buttons):
+- **Workspace** (read-only)
+- **Auth and 2FA policy** (read-only)
+- **Integrations** (keep masked status indicators / optional read-only status reveal if needed, no raw secret exposure or edit buttons)
+- **Zone WAF deferral** (read-only documentation card)
+
+---
+
+## 2. Settings Page: New `Site Settings` Section
+Add an editable **Site Settings** section/tab in `SettingsPage.tsx` (backed by `admin.settings.get` and `admin.settings.update` for `super_admin`, plus a public read endpoint for the marketing site):
+- **Branding assets:** `favicon` URL/upload (Cloudinary), `navbarLogo` URL/upload (Cloudinary).
+- **Navbar menu toggles:** List of navbar items with `label`, `href`, `order`, and `isActive` boolean toggle.
+- **Identity & contact:**
+  - `siteName`: `string`
+  - `contactEmail`: `string`
+  - `supportPhone`: `string`
+- **Social links:**
+  ```ts
+  socialLinks: {
+    linkedin?: string;
+    github?: string;
+    twitter?: string;
+    upwork?: string;
+    fiverr?: string;
+  }
+
+
+
+SEO defaults:
+
+seoDefaults: {
+  title: string;
+  description: string;
+  ogImage?: string;
+}
+
+3. New Admin Pages & CMS Collections
+A. Services Collection (/admin/services)
+UI: List/table + create/edit drawer/modal, search, isActive toggle, Cloudinary icon/image support, slug auto-generation + uniqueness check, and <ConfirmDeleteModal/> for delete.
+
+Schema (D1/Drizzle equivalent of spec):
+
+
+export interface ServiceItem {
+  id: string; // maps from _id in spec
+  title: string;
+  slug: string; // unique
+  shortDescription: string;
+  detailedContent: string;
+  icon: string;
+  deliverables: string[];
+  startingPrice: number;
+  isActive: boolean; // default true
+}
+B. Testimonials Collection (/admin/testimonials)
+UI: Card/table view, create/edit modal, source filter (Upwork | Fiverr | Direct | LinkedIn), rating (1–5) selector, isFeatured toggle, avatar upload (Cloudinary), and <ConfirmDeleteModal/> for delete.
+
+Schema (D1/Drizzle equivalent of spec):
+
+export type TestimonialSource = 'Upwork' | 'Fiverr' | 'Direct' | 'LinkedIn';
+
+export interface TestimonialItem {
+  id: string; // maps from _id in spec
+  clientName: string;
+  clientTitle: string;
+  companyName: string;
+  avatarUrl: string;
+  content: string;
+  rating: number; // 1..5
+  source: TestimonialSource;
+  isFeatured: boolean; // default false
+}
+C. Careers / Open Positions Collection (/admin/careers)
+UI: Open/closed position management, create/edit modal, filter by department, employmentType, and isOpen, dynamic requirements list editor, and <ConfirmDeleteModal/> for delete.
+
+Schema (D1/Drizzle equivalent of spec):
+
+export type EmploymentType = 'Full-Time' | 'Part-Time' | 'Contract';
+
+export interface CareerItem {
+  id: string; // maps from _id in spec
+  roleTitle: string;
+  department: string;
+  location: string;
+  employmentType: EmploymentType;
+  description: string;
+  requirements: string[];
+  isOpen: boolean; // default true
+  createdAt: string; // ISO timestamp / epoch ms in D1
+}
+4. Navigation, Routing & API Requirements
+Sidebar (apps/web): Add links and distinct icons under CONTENT / OPERATIONS for Services, Testimonials, and Careers (respecting existing RBAC roles).
+
+API (apps/api):
+
+Add Drizzle tables + D1 migration SQL for site_settings, services, testimonials, and careers.
+
+Add admin CRUD procedures (list, get, create, update, delete) with Zod validation and audit log entries on mutations.
+
+Expose public read endpoints for active/featured items (used by the marketing site navbar/SEO, services, testimonials, and open careers).
+
+5. Verification
+Run bun run --filter @company/api typecheck, bun run --filter @company/web typecheck, bun test, and bun run build.
+
+Apply D1 migrations to staging (--remote) and redeploy apps/api (bunx wrangler deploy --env staging).
+
+Verify Settings cards have no edit/delete buttons, Site Settings saves/persists, and CRUD + delete modals work on Services, Testimonials, and Careers.
+
+

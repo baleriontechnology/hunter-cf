@@ -1,0 +1,34 @@
+{
+  "name": "balerion-technology",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "bun run --filter @company/api dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "db:generate": "bun run --filter @company/db db:generate",
+    "db:migrate:local": "bun run --filter @company/api db:migrate:local",
+    "db:migrate:remote": "bun run --filter @company/api db:migrate:remote",
+    "seed": "bun run --filter @company/api seed:sql",
+    "prepare": "vp config"
+  },
+  "devDependencies": {
+    "turbo": "^2.11.14",
+    "typescript": "^5.9.3",
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
+  },
+  "overrides": {
+    "vite": "catalog:"
+  },
+  "packageManager": "bun@1.4.5",
+  "catalog": {
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8000",
+    "vite-plus": "1.7.0"
+  }
+}

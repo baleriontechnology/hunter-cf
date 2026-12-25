@@ -1,0 +1,38 @@
+{
+  "name": "@company/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vp dev --host 0.0.0.0",
+    "build": "vp build",
+    "check": "vp check",
+    "typecheck": "tsc --noEmit",
+    "test": "vp test --run --passWithNoTests"
+  },
+  "dependencies": {
+    "@company/shared": "workspace:*",
+    "@tanstack/react-query": "^5.108.8",
+    "@trpc/client": "^11.37.1",
+    "@trpc/server": "^11.37.1",
+    "@trpc/tanstack-react-query": "^11.37.1",
+    "qrcode.react": "^4.2.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "react-router-dom": "^7.18.8",
+    "rehype-sanitize": "^6.0.0",
+    "remark-gfm": "^4.0.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2",
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

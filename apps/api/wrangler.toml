@@ -1,0 +1,83 @@
+name = "balerion-technology"
+main = "src/index.ts"
+compatibility_date = "2025-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Local/dev default. Never deploy with production secrets from this block.
+# Staging is deployed; production remains a placeholder until owner setup.
+[assets]
+directory = "../web/dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "balerion-local"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[vars]
+ENVIRONMENT = "development"
+API_URL = "http://localhost:8787"
+WEB_ORIGIN = "http://localhost:8787"
+
+[triggers]
+crons = ["*/10 * * * *"]
+
+[observability]
+enabled = true
+
+[env.staging]
+name = "balerion-technology-staging"
+workers_dev = true
+
+[env.staging.assets]
+directory = "../web/dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "balerion-staging"
+database_id = "17b2620e-2b42-4b8d-944b-f22e82392625"
+migrations_dir = "migrations"
+[env.staging.vars]
+ENVIRONMENT = "staging"
+API_URL = "https://balerion-technology-staging.baleriontechnology.workers.dev"
+WEB_ORIGIN = "https://balerion-technology-staging.baleriontechnology.workers.dev"
+
+[env.staging.triggers]
+crons = ["*/10 * * * *"]
+
+[env.staging.observability]
+enabled = true
+
+[env.production]
+name = "balerion-technology"
+workers_dev = false
+# Set after custom domain is attached (owner action). Keep placeholder until then.
+# routes = [{ pattern = "example.com", custom_domain = true }]
+
+[env.production.assets]
+directory = "../web/dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "balerion-production"
+# Replace with production D1 database id: `wrangler d1 create balerion-production`
+database_id = "REPLACE_WITH_PRODUCTION_D1_ID"
+migrations_dir = "migrations"
+
+[env.production.vars]
+ENVIRONMENT = "production"
+# Replace with production origin (custom domain preferred).
+API_URL = "https://REPLACE_WITH_PRODUCTION_DOMAIN"
+WEB_ORIGIN = "https://REPLACE_WITH_PRODUCTION_DOMAIN"
+
+[env.production.triggers]
+crons = ["*/10 * * * *"]
+
+[env.production.observability]
+enabled = true

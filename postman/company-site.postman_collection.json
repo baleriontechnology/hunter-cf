@@ -1,0 +1,1956 @@
+{
+  "info": {
+    "name": "Balerion Company Site API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Endpoints added so far (Phases 1-3). tRPC: queries GET /trpc/<proc>?input=<urlencoded-json>; mutations POST /trpc/<proc> body {\"input\":{...}}. Auth via Better Auth session cookie (HttpOnly)."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8787"
+    },
+    {
+      "key": "sessionCookie",
+      "value": ""
+    },
+    {
+      "key": "leadId",
+      "value": ""
+    },
+    {
+      "key": "sessionId",
+      "value": ""
+    },
+    {
+      "key": "inviteToken",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Health & Dev",
+      "item": [
+        {
+          "name": "GET /health",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/health"
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "originalRequest": {
+                "method": "GET",
+                "url": "{{baseUrl}}/health"
+              },
+              "status": "OK",
+              "code": 200,
+              "body": "{\n  \"ok\": true,\n  \"env\": \"staging\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "GET /__dev/hash-test (dev only)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/__dev/hash-test"
+          },
+          "response": [
+            {
+              "name": "200 success (dev)",
+              "originalRequest": {
+                "method": "GET",
+                "url": "{{baseUrl}}/__dev/hash-test"
+              },
+              "status": "OK",
+              "code": 200,
+              "body": "{\n  \"hashMs\": 39.12,\n  \"verifyMs\": 38.9,\n  \"ok\": true\n}"
+            },
+            {
+              "name": "404 production",
+              "originalRequest": {
+                "method": "GET",
+                "url": "{{baseUrl}}/__dev/hash-test"
+              },
+              "status": "Not Found",
+              "code": 404,
+              "body": "Not found"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Auth (Better Auth)",
+      "item": [
+        {
+          "name": "POST /api/auth/sign-in/email",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/sign-in/email",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@example.com\",\n  \"password\": \"CorrectHorseBatteryStaple\"\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "200 success (sets session cookie)",
+              "status": "OK",
+              "code": 200,
+              "body": "{ \"redirect\": false, \"token\": \"<session>\", \"user\": { \"id\": \"...\", \"email\": \"admin@example.com\" } }"
+            },
+            {
+              "name": "401 invalid/unknown (identical)",
+              "status": "Unauthorized",
+              "code": 401,
+              "body": "{ \"message\": \"Invalid email or password\", \"code\": \"INVALID_EMAIL_OR_PASSWORD\" }"
+            },
+            {
+              "name": "429 lockout after repeated failures",
+              "status": "Too Many Requests",
+              "code": 429,
+              "header": [
+                {
+                  "key": "Retry-After",
+                  "value": "30"
+                }
+              ],
+              "body": "{ \"error\": \"Too many attempts. Try again later.\" }"
+            }
+          ]
+        },
+        {
+          "name": "POST /api/auth/two-factor/verify-totp (lockout covered)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/two-factor/verify-totp",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"123456\",\n  \"trustDevice\": false\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{ \"token\": \"...\", \"user\": { \"id\": \"...\" } }"
+            },
+            {
+              "name": "401 invalid code",
+              "status": "Unauthorized",
+              "code": 401,
+              "body": "{ \"message\": \"Invalid code\" }"
+            },
+            {
+              "name": "429 lockout",
+              "status": "Too Many Requests",
+              "code": 429,
+              "body": "{ \"error\": \"Too many attempts. Try again later.\" }"
+            }
+          ]
+        },
+        {
+          "name": "POST /api/auth/two-factor/verify-backup-code (lockout covered)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/two-factor/verify-backup-code",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"backup-code-here\"\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{ \"user\": { \"id\": \"...\" } }"
+            },
+            {
+              "name": "401 invalid code",
+              "status": "Unauthorized",
+              "code": 401,
+              "body": "{ \"message\": \"Invalid backup code\" }"
+            },
+            {
+              "name": "429 lockout",
+              "status": "Too Many Requests",
+              "code": 429,
+              "body": "{ \"error\": \"Too many attempts. Try again later.\" }"
+            }
+          ]
+        },
+        {
+          "name": "POST /api/auth/sign-out",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/sign-out"
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{ \"success\": true }"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tRPC - me",
+      "item": [
+        {
+          "name": "me.me (query)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/me.me"
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{ \"result\": { \"data\": { \"user\": { \"id\": \"u1\", \"name\": \"Admin\", \"email\": \"admin@example.com\", \"role\": \"super_admin\", \"twoFactorEnabled\": true }, \"permissions\": [\"team.manage\", \"leads.read\"] } } }"
+            },
+            {
+              "name": "401 unauthenticated",
+              "status": "Unauthorized",
+              "code": 401,
+              "body": "{ \"error\": { \"message\": \"UNAUTHORIZED\", \"data\": { \"code\": \"UNAUTHORIZED\" } } }"
+            },
+            {
+              "name": "403 2FA required",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{ \"error\": { \"message\": \"2FA_REQUIRED\", \"data\": { \"code\": \"FORBIDDEN\" } } }"
+            }
+          ]
+        },
+        {
+          "name": "me.sessions (query)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/me.sessions"
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{ \"result\": { \"data\": [ { \"id\": \"s1\", \"expiresAt\": \"...\", \"ipAddress\": null, \"userAgent\": \"...\", \"current\": true } ] } }"
+            },
+            {
+              "name": "401 unauthenticated",
+              "status": "Unauthorized",
+              "code": 401,
+              "body": "{ \"error\": { \"data\": { \"code\": \"UNAUTHORIZED\" } } }"
+            }
+          ]
+        },
+        {
+          "name": "me.revokeSession (mutation)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/me.revokeSession",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"input\": { \"sessionId\": \"{{sessionId}}\" } }"
+            }
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{ \"result\": { \"data\": { \"ok\": true } } }"
+            },
+            {
+              "name": "400 validation error",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{ \"error\": { \"data\": { \"code\": \"BAD_REQUEST\" } } }"
+            },
+            {
+              "name": "404 not found / not own session",
+              "status": "Not Found",
+              "code": 404,
+              "body": "{ \"error\": { \"message\": \"Session not found\", \"data\": { \"code\": \"NOT_FOUND\" } } }"
+            }
+          ]
+        },
+        {
+          "name": "me.revokeOtherSessions (mutation)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/me.revokeOtherSessions",
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{ \"result\": { \"data\": { \"ok\": true } } }"
+            },
+            {
+              "name": "401 unauthenticated",
+              "status": "Unauthorized",
+              "code": 401,
+              "body": "{ \"error\": { \"data\": { \"code\": \"UNAUTHORIZED\" } } }"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tRPC - public",
+      "item": [
+        {
+          "name": "public.leads.submit (mutation)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/public.leads.submit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"input\": {\n    \"name\": \"Jane Doe\",\n    \"email\": \"jane@example.com\",\n    \"phone\": \"+15550001111\",\n    \"company\": \"Acme\",\n    \"service\": \"Web app\",\n    \"budgetMin\": 5000,\n    \"budgetMax\": 15000,\n    \"message\": \"Need a new site.\",\n    \"honeypot\": \"\",\n    \"turnstileToken\": \"<token>\"\n  }\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{ \"result\": { \"data\": { \"ok\": true, \"id\": \"<leadId>\" } } }"
+            },
+            {
+              "name": "400 validation error (strict schema)",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{ \"error\": { \"data\": { \"code\": \"BAD_REQUEST\" } } }"
+            },
+            {
+              "name": "400 Turnstile failed",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{ \"error\": { \"message\": \"Verification failed\", \"data\": { \"code\": \"BAD_REQUEST\" } } }"
+            }
+          ]
+        },
+        {
+          "name": "public.invites.accept (mutation)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/public.invites.accept",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"input\": { \"token\": \"{{inviteToken}}\", \"password\": \"AtLeast12Chars!\" } }"
+            }
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{ \"result\": { \"data\": { \"ok\": true } } }"
+            },
+            {
+              "name": "400 invalid/expired/used token",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{ \"error\": { \"message\": \"Invalid or expired invite\", \"data\": { \"code\": \"BAD_REQUEST\" } } }"
+            },
+            {
+              "name": "400 validation error (short password)",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{ \"error\": { \"data\": { \"code\": \"BAD_REQUEST\" } } }"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tRPC - admin.leads",
+      "item": [
+        {
+          "name": "admin.leads.list (query)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.leads.list?input=%7B%22limit%22%3A20%2C%22offset%22%3A0%2C%22status%22%3A%22new%22%7D"
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{ \"result\": { \"data\": { \"items\": [ { \"id\": \"...\", \"status\": \"new\" } ], \"nextOffset\": null } } }"
+            },
+            {
+              "name": "400 validation error (bad limit)",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{ \"error\": { \"data\": { \"code\": \"BAD_REQUEST\" } } }"
+            },
+            {
+              "name": "403 permission denied (no leads.read)",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{ \"error\": { \"message\": \"FORBIDDEN\", \"data\": { \"code\": \"FORBIDDEN\" } } }"
+            }
+          ]
+        },
+        {
+          "name": "admin.leads.get (query)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.leads.get?input=%7B%22id%22%3A%22{{leadId}}%22%7D"
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{ \"result\": { \"data\": { \"lead\": { \"id\": \"...\" }, \"notes\": [], \"emails\": [] } } }"
+            },
+            {
+              "name": "404 not found",
+              "status": "Not Found",
+              "code": 404,
+              "body": "{ \"error\": { \"data\": { \"code\": \"NOT_FOUND\" } } }"
+            },
+            {
+              "name": "403 permission denied",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{ \"error\": { \"data\": { \"code\": \"FORBIDDEN\" } } }"
+            }
+          ]
+        },
+        {
+          "name": "admin.leads.updateStatus (mutation)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.leads.updateStatus",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"input\": { \"id\": \"{{leadId}}\", \"status\": \"contacted\" } }"
+            }
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{ \"result\": { \"data\": { \"ok\": true } } }"
+            },
+            {
+              "name": "400 invalid status",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{ \"error\": { \"data\": { \"code\": \"BAD_REQUEST\" } } }"
+            },
+            {
+              "name": "403 permission denied (no leads.write)",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{ \"error\": { \"data\": { \"code\": \"FORBIDDEN\" } } }"
+            }
+          ]
+        },
+        {
+          "name": "admin.leads.addNote (mutation)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.leads.addNote",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"input\": { \"id\": \"{{leadId}}\", \"body\": \"Called, left voicemail.\", \"followUpAt\": 1767225600 } }"
+            }
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{ \"result\": { \"data\": { \"ok\": true, \"noteId\": \"...\" } } }"
+            },
+            {
+              "name": "400 validation error (empty body)",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{ \"error\": { \"data\": { \"code\": \"BAD_REQUEST\" } } }"
+            },
+            {
+              "name": "404 lead not found",
+              "status": "Not Found",
+              "code": 404,
+              "body": "{ \"error\": { \"data\": { \"code\": \"NOT_FOUND\" } } }"
+            }
+          ]
+        },
+        {
+          "name": "admin.leads.assign (mutation)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.leads.assign",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"input\": { \"id\": \"{{leadId}}\", \"assigneeId\": \"<userId-or-null>\" } }"
+            }
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{ \"result\": { \"data\": { \"ok\": true } } }"
+            },
+            {
+              "name": "404 not found",
+              "status": "Not Found",
+              "code": 404,
+              "body": "{ \"error\": { \"data\": { \"code\": \"NOT_FOUND\" } } }"
+            },
+            {
+              "name": "403 permission denied",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{ \"error\": { \"data\": { \"code\": \"FORBIDDEN\" } } }"
+            }
+          ]
+        },
+        {
+          "name": "admin.leads.reply (mutation)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.leads.reply",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"input\": { \"id\": \"{{leadId}}\", \"subject\": \"Thanks for reaching out\", \"body\": \"Hi, we can help...\" } }"
+            }
+          },
+          "response": [
+            {
+              "name": "200 success (sent to stored lead email)",
+              "status": "OK",
+              "code": 200,
+              "body": "{ \"result\": { \"data\": { \"ok\": true, \"emailId\": \"...\" } } }"
+            },
+            {
+              "name": "400 validation/header-injection rejected",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{ \"error\": { \"message\": \"Invalid subject\", \"data\": { \"code\": \"BAD_REQUEST\" } } }"
+            },
+            {
+              "name": "403 permission denied",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{ \"error\": { \"data\": { \"code\": \"FORBIDDEN\" } } }"
+            },
+            {
+              "name": "429 per-admin rate limited",
+              "status": "Too Many Requests",
+              "code": 429,
+              "body": "{ \"error\": { \"message\": \"Too many replies. Try again later.\", \"data\": { \"code\": \"TOO_MANY_REQUESTS\" } } }"
+            }
+          ]
+        },
+        {
+          "name": "admin.leads.followUps (query)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.leads.followUps?input=%7B%22limit%22%3A20%2C%22offset%22%3A0%7D"
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{ \"result\": { \"data\": { \"items\": [ { \"id\": \"...\", \"followUpAt\": \"...\" } ], \"nextOffset\": null } } }"
+            },
+            {
+              "name": "400 validation error",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{ \"error\": { \"data\": { \"code\": \"BAD_REQUEST\" } } }"
+            },
+            {
+              "name": "403 permission denied",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{ \"error\": { \"data\": { \"code\": \"FORBIDDEN\" } } }"
+            }
+          ]
+        },
+        {
+          "name": "admin.leads.exportCsv (query)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.leads.exportCsv?input=%7B%22limit%22%3A1000%7D"
+          },
+          "response": [
+            {
+              "name": "200 success (CSV, capped 1000)",
+              "status": "OK",
+              "code": 200,
+              "body": "{ \"result\": { \"data\": { \"csv\": \"id,name,email,...\\r\\n...\", \"count\": 2 } } }"
+            },
+            {
+              "name": "400 validation error (limit > 1000)",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{ \"error\": { \"data\": { \"code\": \"BAD_REQUEST\" } } }"
+            },
+            {
+              "name": "403 permission denied",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{ \"error\": { \"data\": { \"code\": \"FORBIDDEN\" } } }"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tRPC - admin.team",
+      "item": [
+        {
+          "name": "admin.team.invite (mutation)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.team.invite",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"input\": { \"name\": \"New Staff\", \"email\": \"staff@example.com\", \"role\": \"staff\" } }"
+            }
+          },
+          "response": [
+            {
+              "name": "200 success (dev returns inviteUrl)",
+              "status": "OK",
+              "code": 200,
+              "body": "{ \"result\": { \"data\": { \"ok\": true, \"userId\": \"...\", \"inviteUrl\": \"http://localhost:8787/admin/accept-invite?token=...\", \"expiresAt\": 1760000000 } } }"
+            },
+            {
+              "name": "400 validation error",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{ \"error\": { \"data\": { \"code\": \"BAD_REQUEST\" } } }"
+            },
+            {
+              "name": "403 permission denied (no team.manage)",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{ \"error\": { \"data\": { \"code\": \"FORBIDDEN\" } } }"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tRPC - admin.media (Phase 4)",
+      "item": [
+        {
+          "name": "admin.media.signUpload (mutation)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.media.signUpload",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"input\": {\n    \"folder\": \"portfolio\"\n  }\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "200 success (mock/local signed params)",
+              "status": "OK",
+              "code": 200,
+              "body": "{\"result\":{\"data\":{\"cloudName\":\"mock\",\"apiKey\":\"mock\",\"timestamp\":1760000000,\"folder\":\"portfolio\",\"signature\":\"mock-...\"}}}"
+            },
+            {
+              "name": "400 validation error (bad folder)",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{\"error\":{\"data\":{\"code\":\"BAD_REQUEST\"}}}"
+            },
+            {
+              "name": "403 permission denied (no portfolio.write)",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{\"error\":{\"data\":{\"code\":\"FORBIDDEN\"}}}"
+            }
+          ]
+        },
+        {
+          "name": "admin.media.register (mutation)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.media.register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"input\": {\n    \"publicId\": \"portfolio/p1\",\n    \"url\": \"https://res.cloudinary.com/demo/image/upload/p1.jpg\",\n    \"width\": 1200,\n    \"height\": 800,\n    \"bytes\": 12345,\n    \"format\": \"jpg\",\n    \"alt\": \"Screenshot\"\n  }\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{\"result\":{\"data\":{\"ok\":true,\"id\":\"<mediaId>\"}}}"
+            },
+            {
+              "name": "400 validation error (bad url/bytes)",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{\"error\":{\"data\":{\"code\":\"BAD_REQUEST\"}}}"
+            },
+            {
+              "name": "403 permission denied",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{\"error\":{\"data\":{\"code\":\"FORBIDDEN\"}}}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tRPC - admin.portfolio (Phase 4)",
+      "item": [
+        {
+          "name": "admin.portfolio.list (query)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.portfolio.list?input=%7B%22limit%22%3A50%2C%22offset%22%3A0%7D"
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{\"result\":{\"data\":{\"items\":[],\"nextOffset\":null}}}"
+            },
+            {
+              "name": "400 validation error",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{\"error\":{\"data\":{\"code\":\"BAD_REQUEST\"}}}"
+            },
+            {
+              "name": "403 permission denied",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{\"error\":{\"data\":{\"code\":\"FORBIDDEN\"}}}"
+            }
+          ]
+        },
+        {
+          "name": "admin.portfolio.get (query)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.portfolio.get?input=%7B%22id%22%3A%22%3CportfolioId%3E%22%7D"
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{\"result\":{\"data\":{\"item\":{\"id\":\"...\"},\"images\":[]}}}"
+            },
+            {
+              "name": "404 not found",
+              "status": "Not Found",
+              "code": 404,
+              "body": "{\"error\":{\"data\":{\"code\":\"NOT_FOUND\"}}}"
+            },
+            {
+              "name": "403 permission denied",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{\"error\":{\"data\":{\"code\":\"FORBIDDEN\"}}}"
+            }
+          ]
+        },
+        {
+          "name": "admin.portfolio.upsert (mutation create/update)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.portfolio.upsert",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"input\": {\n    \"slug\": \"my-project\",\n    \"title\": \"My Project\",\n    \"summary\": \"Short summary\",\n    \"techStack\": [\n      \"React\"\n    ],\n    \"featured\": true,\n    \"published\": true,\n    \"sortOrder\": 1\n  }\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{\"result\":{\"data\":{\"ok\":true,\"id\":\"<portfolioId>\"}}}"
+            },
+            {
+              "name": "400 validation error (bad slug)",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{\"error\":{\"data\":{\"code\":\"BAD_REQUEST\"}}}"
+            },
+            {
+              "name": "403 permission denied",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{\"error\":{\"data\":{\"code\":\"FORBIDDEN\"}}}"
+            }
+          ]
+        },
+        {
+          "name": "admin.portfolio.toggleFeatured (mutation)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.portfolio.toggleFeatured",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"input\": {\n    \"id\": \"<portfolioId>\",\n    \"featured\": false\n  }\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{\"result\":{\"data\":{\"ok\":true}}}"
+            },
+            {
+              "name": "404 not found",
+              "status": "Not Found",
+              "code": 404,
+              "body": "{\"error\":{\"data\":{\"code\":\"NOT_FOUND\"}}}"
+            },
+            {
+              "name": "403 permission denied",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{\"error\":{\"data\":{\"code\":\"FORBIDDEN\"}}}"
+            }
+          ]
+        },
+        {
+          "name": "admin.portfolio.remove (mutation)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.portfolio.remove",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"input\": {\n    \"id\": \"<portfolioId>\"\n  }\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{\"result\":{\"data\":{\"ok\":true}}}"
+            },
+            {
+              "name": "404 not found",
+              "status": "Not Found",
+              "code": 404,
+              "body": "{\"error\":{\"data\":{\"code\":\"NOT_FOUND\"}}}"
+            },
+            {
+              "name": "403 permission denied",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{\"error\":{\"data\":{\"code\":\"FORBIDDEN\"}}}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tRPC - public.portfolio (Phase 4)",
+      "item": [
+        {
+          "name": "public.portfolio.list (query, cached 60s)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/trpc/public.portfolio.list?input=%7B%22limit%22%3A20%2C%22offset%22%3A0%7D"
+          },
+          "response": [
+            {
+              "name": "200 success (Cache-Control: s-maxage=60, stale-while-revalidate=300)",
+              "status": "OK",
+              "code": 200,
+              "body": "{\"result\":{\"data\":{\"items\":[],\"nextOffset\":null}}}"
+            },
+            {
+              "name": "400 validation error",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{\"error\":{\"data\":{\"code\":\"BAD_REQUEST\"}}}"
+            }
+          ]
+        },
+        {
+          "name": "public.portfolio.bySlug (query, cached 60s)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/trpc/public.portfolio.bySlug?input=%7B%22slug%22%3A%22my-project%22%7D"
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{\"result\":{\"data\":{\"item\":{\"slug\":\"my-project\"},\"images\":[]}}}"
+            },
+            {
+              "name": "404 not found / unpublished",
+              "status": "Not Found",
+              "code": 404,
+              "body": "{\"error\":{\"data\":{\"code\":\"NOT_FOUND\"}}}"
+            },
+            {
+              "name": "400 validation error",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{\"error\":{\"data\":{\"code\":\"BAD_REQUEST\"}}}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tRPC - admin.blog (Phase 5)",
+      "item": [
+        {
+          "name": "admin.blog.list (query)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.blog.list?input=%7B%22limit%22%3A50%2C%22offset%22%3A0%7D"
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{\"result\": {\"data\": {\"items\": [], \"nextOffset\": null}}}"
+            },
+            {
+              "name": "403 permission denied",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{\"error\": {\"data\": {\"code\": \"FORBIDDEN\"}}}"
+            }
+          ]
+        },
+        {
+          "name": "admin.blog.upsert (mutation)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.blog.upsert",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"input\": {\n    \"slug\": \"hello-world\",\n    \"title\": \"Hello World\",\n    \"excerpt\": \"Hi\",\n    \"content\": \"# Hello\",\n    \"status\": \"draft\",\n    \"tags\": [\n      \"News\"\n    ],\n    \"seoTitle\": \"Hello\",\n    \"seoDescription\": \"Desc\"\n  }\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{\"result\": {\"data\": {\"ok\": true, \"id\": \"<postId>\"}}}"
+            },
+            {
+              "name": "400 validation error",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{\"error\": {\"data\": {\"code\": \"BAD_REQUEST\"}}}"
+            },
+            {
+              "name": "403 permission denied",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{\"error\": {\"data\": {\"code\": \"FORBIDDEN\"}}}"
+            }
+          ]
+        },
+        {
+          "name": "admin.blog.remove (mutation)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.blog.remove",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"input\": {\n    \"id\": \"<postId>\"\n  }\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{\"result\": {\"data\": {\"ok\": true}}}"
+            },
+            {
+              "name": "404 not found",
+              "status": "Not Found",
+              "code": 404,
+              "body": "{\"error\": {\"data\": {\"code\": \"NOT_FOUND\"}}}"
+            },
+            {
+              "name": "403 permission denied",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{\"error\": {\"data\": {\"code\": \"FORBIDDEN\"}}}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tRPC - public.blog (Phase 5)",
+      "item": [
+        {
+          "name": "public.blog.list (query, cached 60s)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/trpc/public.blog.list?input=%7B%22limit%22%3A20%2C%22offset%22%3A0%7D"
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{\"result\": {\"data\": {\"items\": [], \"nextOffset\": null}}}"
+            },
+            {
+              "name": "400 validation error",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{\"error\": {\"data\": {\"code\": \"BAD_REQUEST\"}}}"
+            }
+          ]
+        },
+        {
+          "name": "public.blog.bySlug (query, cached 60s, raw markdown)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/trpc/public.blog.bySlug?input=%7B%22slug%22%3A%22hello-world%22%7D"
+          },
+          "response": [
+            {
+              "name": "200 success (raw markdown content)",
+              "status": "OK",
+              "code": 200,
+              "body": "{\"result\": {\"data\": {\"post\": {\"slug\": \"hello-world\", \"content\": \"# Hello (raw markdown, not rendered)\"}, \"tags\": []}}}"
+            },
+            {
+              "name": "404 not found/unpublished",
+              "status": "Not Found",
+              "code": 404,
+              "body": "{\"error\": {\"data\": {\"code\": \"NOT_FOUND\"}}}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Feeds (Phase 5)",
+      "item": [
+        {
+          "name": "GET /sitemap.xml",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/sitemap.xml"
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset>...</urlset>"
+            }
+          ]
+        },
+        {
+          "name": "GET /rss.xml",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/rss.xml"
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><rss version=\"2.0\">...</rss>"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tRPC - admin.team (Phase 6)",
+      "item": [
+        {
+          "name": "admin.team.list (super_admin only)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.team.list"
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{\"result\": {\"data\": {\"items\": []}}}"
+            },
+            {
+              "name": "403 forbidden (not super_admin)",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{\"error\": {\"data\": {\"code\": \"FORBIDDEN\"}}}"
+            }
+          ]
+        },
+        {
+          "name": "admin.team.invite (mutation)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.team.invite",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"input\": {\n    \"name\": \"New User\",\n    \"email\": \"new@example.com\",\n    \"role\": \"staff\"\n  }\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "200 success (dev returns inviteUrl)",
+              "status": "OK",
+              "code": 200,
+              "body": "{\"result\": {\"data\": {\"ok\": true, \"userId\": \"<id>\", \"inviteUrl\": \"http://localhost:8787/admin/accept-invite?token=...\"}}}"
+            },
+            {
+              "name": "409 conflict (email exists)",
+              "status": "Conflict",
+              "code": 409,
+              "body": "{\"error\": {\"data\": {\"code\": \"CONFLICT\"}}}"
+            },
+            {
+              "name": "403 forbidden",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{\"error\": {\"data\": {\"code\": \"FORBIDDEN\"}}}"
+            }
+          ]
+        },
+        {
+          "name": "admin.team.updateRole (mutation)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.team.updateRole",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"input\": {\n    \"userId\": \"<userId>\",\n    \"role\": \"editor\"\n  }\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{\"result\": {\"data\": {\"ok\": true}}}"
+            },
+            {
+              "name": "400 last super admin protected",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{\"error\": {\"data\": {\"code\": \"BAD_REQUEST\", \"message\": \"Cannot modify the last active super admin\"}}}"
+            },
+            {
+              "name": "403 forbidden",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{\"error\": {\"data\": {\"code\": \"FORBIDDEN\"}}}"
+            }
+          ]
+        },
+        {
+          "name": "admin.team.setEnabled (mutation)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.team.setEnabled",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"input\": {\n    \"userId\": \"<userId>\",\n    \"enabled\": false\n  }\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "200 success (disables + revokes sessions)",
+              "status": "OK",
+              "code": 200,
+              "body": "{\"result\": {\"data\": {\"ok\": true}}}"
+            },
+            {
+              "name": "400 cannot disable last super admin/self",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{\"error\": {\"data\": {\"code\": \"BAD_REQUEST\"}}}"
+            },
+            {
+              "name": "403 forbidden",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{\"error\": {\"data\": {\"code\": \"FORBIDDEN\"}}}"
+            }
+          ]
+        },
+        {
+          "name": "admin.team.revokeSessions (mutation)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.team.revokeSessions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"input\": {\n    \"userId\": \"<userId>\"\n  }\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{\"result\": {\"data\": {\"ok\": true}}}"
+            },
+            {
+              "name": "404 not found",
+              "status": "Not Found",
+              "code": 404,
+              "body": "{\"error\": {\"data\": {\"code\": \"NOT_FOUND\"}}}"
+            },
+            {
+              "name": "403 forbidden",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{\"error\": {\"data\": {\"code\": \"FORBIDDEN\"}}}"
+            }
+          ]
+        },
+        {
+          "name": "admin.team.resetTwoFactor (mutation, super_admin only)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.team.resetTwoFactor",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"input\": {\n    \"userId\": \"<userId>\"\n  }\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "200 success (clears 2FA + revokes sessions)",
+              "status": "OK",
+              "code": 200,
+              "body": "{\"result\": {\"data\": {\"ok\": true}}}"
+            },
+            {
+              "name": "403 forbidden (not super_admin)",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{\"error\": {\"data\": {\"code\": \"FORBIDDEN\"}}}"
+            },
+            {
+              "name": "404 not found",
+              "status": "Not Found",
+              "code": 404,
+              "body": "{\"error\": {\"data\": {\"code\": \"NOT_FOUND\"}}}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tRPC - admin.tasks (Phase 6)",
+      "item": [
+        {
+          "name": "admin.tasks.list (query, staff=assigned only)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.tasks.list?input=%7B%22limit%22%3A50%2C%22offset%22%3A0%7D"
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{\"result\": {\"data\": {\"items\": [], \"assignees\": [], \"nextOffset\": null}}}"
+            },
+            {
+              "name": "401 unauthorized",
+              "status": "Unauthorized",
+              "code": 401,
+              "body": "{\"error\": {\"data\": {\"code\": \"UNAUTHORIZED\"}}}"
+            }
+          ]
+        },
+        {
+          "name": "admin.tasks.get (query)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.tasks.get?input=%7B%22id%22%3A%22%3CtaskId%3E%22%7D"
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{\"result\": {\"data\": {\"task\": {}, \"assignees\": []}}}"
+            },
+            {
+              "name": "403 staff not assigned",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{\"error\": {\"data\": {\"code\": \"FORBIDDEN\"}}}"
+            },
+            {
+              "name": "404 not found",
+              "status": "Not Found",
+              "code": 404,
+              "body": "{\"error\": {\"data\": {\"code\": \"NOT_FOUND\"}}}"
+            }
+          ]
+        },
+        {
+          "name": "admin.tasks.upsert (mutation)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.tasks.upsert",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"input\": {\n    \"title\": \"Follow up\",\n    \"description\": \"Call lead\",\n    \"status\": \"todo\",\n    \"priority\": \"high\",\n    \"leadId\": \"<optionalLeadId>\",\n    \"assigneeIds\": [\n      \"<userId>\"\n    ]\n  }\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{\"result\": {\"data\": {\"ok\": true, \"id\": \"<taskId>\"}}}"
+            },
+            {
+              "name": "400 bad lead/assignee",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{\"error\": {\"data\": {\"code\": \"BAD_REQUEST\"}}}"
+            },
+            {
+              "name": "403 staff not assigned",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{\"error\": {\"data\": {\"code\": \"FORBIDDEN\"}}}"
+            }
+          ]
+        },
+        {
+          "name": "admin.tasks.remove (mutation)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.tasks.remove",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"input\": {\n    \"id\": \"<taskId>\"\n  }\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{\"result\": {\"data\": {\"ok\": true}}}"
+            },
+            {
+              "name": "403 staff not assigned",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{\"error\": {\"data\": {\"code\": \"FORBIDDEN\"}}}"
+            },
+            {
+              "name": "404 not found",
+              "status": "Not Found",
+              "code": 404,
+              "body": "{\"error\": {\"data\": {\"code\": \"NOT_FOUND\"}}}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tRPC - public.analytics (Phase 7)",
+      "item": [
+        {
+          "name": "public.analytics.track (mutation, allow-listed paths only)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/public.analytics.track",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"input\": {\n    \"path\": \"/blog/hello-world\",\n    \"event\": \"page_view\"\n  }\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "200 counted",
+              "status": "OK",
+              "code": 200,
+              "body": "{\"result\": {\"data\": {\"ok\": true, \"counted\": true}}}"
+            },
+            {
+              "name": "200 ignored bot user agent",
+              "status": "OK",
+              "code": 200,
+              "body": "{\"result\": {\"data\": {\"ok\": true, \"counted\": false}}}"
+            },
+            {
+              "name": "400 path not allow-listed",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{\"error\": {\"data\": {\"code\": \"BAD_REQUEST\", \"message\": \"path is not an allowed public route\"}}}"
+            },
+            {
+              "name": "429 rate limited",
+              "status": "Too Many Requests",
+              "code": 429,
+              "body": "{\"error\": \"Too many requests\"}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tRPC - admin.analytics (Phase 7)",
+      "item": [
+        {
+          "name": "admin.analytics.trafficByDay (query, analytics.read)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.analytics.trafficByDay?input=%7B%22from%22%3A%222026-01-01%22%2C%22to%22%3A%222026-01-31%22%7D"
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{\"result\": {\"data\": {\"items\": [{\"date\": \"2026-01-01\", \"views\": 10, \"ctaClicks\": 2, \"submissions\": 1}]}}}"
+            },
+            {
+              "name": "400 range >90 days/invalid dates",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{\"error\": {\"data\": {\"code\": \"BAD_REQUEST\"}}}"
+            },
+            {
+              "name": "401 unauthorized",
+              "status": "Unauthorized",
+              "code": 401,
+              "body": "{\"error\": {\"data\": {\"code\": \"UNAUTHORIZED\"}}}"
+            },
+            {
+              "name": "403 forbidden (editor/staff)",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{\"error\": {\"data\": {\"code\": \"FORBIDDEN\"}}}"
+            }
+          ]
+        },
+        {
+          "name": "admin.analytics.topPages (query, analytics.read)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.analytics.topPages?input=%7B%22from%22%3A%222026-01-01%22%2C%22to%22%3A%222026-01-31%22%7D"
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{\"result\": {\"data\": {\"items\": [{\"path\": \"/services\", \"views\": 10}]}}}"
+            },
+            {
+              "name": "400 range >90 days/invalid dates",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{\"error\": {\"data\": {\"code\": \"BAD_REQUEST\"}}}"
+            },
+            {
+              "name": "401 unauthorized",
+              "status": "Unauthorized",
+              "code": 401,
+              "body": "{\"error\": {\"data\": {\"code\": \"UNAUTHORIZED\"}}}"
+            },
+            {
+              "name": "403 forbidden (editor/staff)",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{\"error\": {\"data\": {\"code\": \"FORBIDDEN\"}}}"
+            }
+          ]
+        },
+        {
+          "name": "admin.analytics.conversionRate (query, analytics.read)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.analytics.conversionRate?input=%7B%22from%22%3A%222026-01-01%22%2C%22to%22%3A%222026-01-31%22%7D"
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{\"result\": {\"data\": {\"views\": 100, \"submissions\": 5, \"rate\": 0.05}}}"
+            },
+            {
+              "name": "400 range >90 days/invalid dates",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{\"error\": {\"data\": {\"code\": \"BAD_REQUEST\"}}}"
+            },
+            {
+              "name": "401 unauthorized",
+              "status": "Unauthorized",
+              "code": 401,
+              "body": "{\"error\": {\"data\": {\"code\": \"UNAUTHORIZED\"}}}"
+            },
+            {
+              "name": "403 forbidden (editor/staff)",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{\"error\": {\"data\": {\"code\": \"FORBIDDEN\"}}}"
+            }
+          ]
+        },
+        {
+          "name": "admin.analytics.submissionsTrend (query, analytics.read)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.analytics.submissionsTrend?input=%7B%22from%22%3A%222026-01-01%22%2C%22to%22%3A%222026-01-31%22%7D"
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{\"result\": {\"data\": {\"items\": [{\"date\": \"2026-01-01\", \"submissions\": 1}]}}}"
+            },
+            {
+              "name": "400 range >90 days/invalid dates",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{\"error\": {\"data\": {\"code\": \"BAD_REQUEST\"}}}"
+            },
+            {
+              "name": "401 unauthorized",
+              "status": "Unauthorized",
+              "code": 401,
+              "body": "{\"error\": {\"data\": {\"code\": \"UNAUTHORIZED\"}}}"
+            },
+            {
+              "name": "403 forbidden (editor/staff)",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{\"error\": {\"data\": {\"code\": \"FORBIDDEN\"}}}"
+            }
+          ]
+        },
+        {
+          "name": "admin.analytics.pipelineFunnel (query, analytics.read)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "url": "{{baseUrl}}/trpc/admin.analytics.pipelineFunnel?input=%7B%22from%22%3A%222026-01-01%22%2C%22to%22%3A%222026-01-31%22%7D"
+          },
+          "response": [
+            {
+              "name": "200 success",
+              "status": "OK",
+              "code": 200,
+              "body": "{\"result\": {\"data\": {\"items\": [{\"status\": \"new\", \"count\": 3}, {\"status\": \"won\", \"count\": 1}]}}}"
+            },
+            {
+              "name": "400 range >90 days/invalid dates",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{\"error\": {\"data\": {\"code\": \"BAD_REQUEST\"}}}"
+            },
+            {
+              "name": "401 unauthorized",
+              "status": "Unauthorized",
+              "code": 401,
+              "body": "{\"error\": {\"data\": {\"code\": \"UNAUTHORIZED\"}}}"
+            },
+            {
+              "name": "403 forbidden (editor/staff)",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{\"error\": {\"data\": {\"code\": \"FORBIDDEN\"}}}"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+# dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# builds
+dist/
+.turbo/
+*.tsbuildinfo
+
+# keep the temporary frontend placeholder until apps/web is built with Vite+
+!apps/web/dist/
+!apps/web/dist/index.html
+
+# wrangler / cloudflare
+.wrangler/
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+
+# env
+.env
+.env.*
+!.env.example
+
+# logs
+*.log
+npm-debug.log*
+bun-error.log*
+
+# editors / os
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# test / coverage
+coverage/
+
+# drizzle generated meta stays committed; local sqlite does not
+*.sqlite
+*.sqlite3
